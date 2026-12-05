@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { listWords } from "@/lib/queries";
-import { WordItem } from "./word-item";
+import { countWords, listWords } from "@/lib/queries";
+import { WordList } from "./word-list";
 
 export default async function WordsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
-  const rows = await listWords(q);
+  // ดึงหน้าแรกกับจำนวนทั้งหมดพร้อมกัน
+  const [first, total] = await Promise.all([listWords(q), countWords(q)]);
 
   return (
     <>
@@ -14,33 +15,22 @@ export default async function WordsPage({ searchParams }: { searchParams: Promis
         <button className="btn">ค้นหา</button>
       </form>
 
-      {q && (
+      {q ? (
         <p className="muted">
-          พบ {rows.length} คำสำหรับ “{q}” · <Link href="/words">ล้างการค้นหา</Link>
+          พบ {total} คำสำหรับ “{q}” · <Link href="/words">ล้างการค้นหา</Link>
         </p>
+      ) : (
+        total > 0 && <p className="muted">ทั้งหมด {total} คำ</p>
       )}
 
-      {rows.length === 0 && !q && (
+      {total === 0 && !q && (
         <p className="muted">
           ยังไม่มีคำศัพท์ <Link href="/add">เพิ่มคำแรก</Link>
         </p>
       )}
 
-      <ul className="list">
-        {rows.map((w) => (
-          <WordItem
-            key={w.id}
-            word={{
-              id: w.id,
-              word: w.word,
-              meaning: w.meaning,
-              status: w.status,
-              dueOn: w.dueOn,
-              createdOn: w.createdOn,
-            }}
-          />
-        ))}
-      </ul>
+      {/* key ตามคำค้นหา: ค้นหาใหม่ = เริ่มรายการใหม่ */}
+      <WordList key={q} q={q} initialItems={first.items} initialCursor={first.nextCursor} />
     </>
   );
 }

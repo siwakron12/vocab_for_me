@@ -1,4 +1,4 @@
-import { asc, count, desc, eq, ilike, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { words } from "@/db/schema";
 import { today } from "./date";
@@ -36,18 +36,66 @@ export async function getDueCards() {
     .orderBy(priority, asc(words.dueOn), asc(words.createdAt));
 }
 
-export async function listWords(q: string) {
-  const term = q.trim();
-  const search = term
-    ? or(ilike(words.word, `%${escapeLike(term)}%`), ilike(words.meaning, `%${escapeLike(term)}%`))
-    : undefined;
+export const PAGE_SIZE = 30;
 
-  return db
-    .select()
+export type WordListItem = {
+  id: string;
+  word: string;
+  meaning: string;
+  status: "new" | "learning" | "known";
+  dueOn: string;
+  createdOn: string;
+};
+
+function searchFilter(q: string) {
+  const term = q.trim();
+  if (!term) return undefined;
+  const like = `%${escapeLike(term)}%`;
+  return or(ilike(words.word, like), ilike(words.meaning, like));
+}
+
+/**
+ * ดึงรายการคำทีละหน้าแบบ cursor (keyset pagination)
+ * เรียงจากคำล่าสุด ใช้ (created_at, id) เป็น cursor จึงเร็วเท่ากันทุกหน้า ไม่ว่าจะมีคำมากแค่ไหน
+ * cursor เก็บเวลาแบบละเอียดถึงไมโครวินาทีเป็นข้อความ เพื่อไม่ให้ข้ามหรือซ้ำคำ
+ */
+export async function listWords(
+  q: string,
+  cursor?: string | null,
+): Promise<{ items: WordListItem[]; nextCursor: string | null }> {
+  let after;
+  if (cursor) {
+    const [ts, id] = cursor.split("|");
+    if (ts && id) after = sql`(${words.createdAt}, ${words.id}) < (${ts}::timestamptz, ${id}::uuid)`;
+  }
+
+  const rows = await db
+    .select({
+      id: words.id,
+      word: words.word,
+      meaning: words.meaning,
+      status: words.status,
+      dueOn: words.dueOn,
+      createdOn: words.createdOn,
+      ts: sql<string>`to_char(${words.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+    })
     .from(words)
-    .where(search)
-    .orderBy(desc(words.createdAt))
-    .limit(500);
+    .where(and(searchFilter(q), after))
+    .orderBy(desc(words.createdAt), desc(words.id))
+    .limit(PAGE_SIZE + 1);
+
+  const hasMore = rows.length > PAGE_SIZE;
+  const page = hasMore ? rows.slice(0, PAGE_SIZE) : rows;
+  const last = page[page.length - 1];
+  return {
+    items: page.map(({ ts: _ts, ...w }) => w),
+    nextCursor: hasMore && last ? `${last.ts}|${last.id}` : null,
+  };
+}
+
+export async function countWords(q: string) {
+  const [row] = await db.select({ n: count() }).from(words).where(searchFilter(q));
+  return row?.n ?? 0;
 }
 
 function escapeLike(s: string) {

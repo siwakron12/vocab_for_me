@@ -69,7 +69,7 @@ npm run db:migrate    # นำไปใช้กับฐานข้อมู�
 2. ใน Vercel: Add New → Project → import repo นี้
 3. ใส่ Environment Variables 2 ตัวตาม `.env.example`: `DATABASE_URL` และ `APP_TIMEZONE`
 4. กด Deploy
-5. แนะนำ: Project Settings → Functions → ตั้ง Region เป็น **Singapore (sin1)** ให้ใกล้ฐานข้อมูล แอปจะตอบเร็วขึ้น
+5. Region ของ function ถูกตั้งเป็น **Singapore (sin1)** ไว้แล้วใน `vercel.json` ให้อยู่ใกล้ฐานข้อมูล (ถ้าสร้าง Supabase ไว้ region อื่น ให้แก้ในไฟล์นี้ให้ตรงกัน)
 
 ## ความปลอดภัย
 - แอปนี้**ไม่มีระบบล็อกอิน** ใครรู้ URL ก็เปิดดู เพิ่ม แก้ หรือลบคำศัพท์ได้ ไม่ควรแชร์ลิงก์ของแอป

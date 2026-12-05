@@ -2,15 +2,8 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { deleteWord, updateWord, type FormState } from "@/app/actions";
+import type { WordListItem as Item } from "@/lib/queries";
 
-type Item = {
-  id: string;
-  word: string;
-  meaning: string;
-  status: "new" | "learning" | "known";
-  dueOn: string;
-  createdOn: string;
-};
 
 const STATUS_LABEL = { new: "ยังไม่ทบทวน", learning: "กำลังจำ", known: "จำได้แล้ว" } as const;
 
@@ -20,14 +13,19 @@ function shortDate(day: string) {
   );
 }
 
-export function WordItem({ word }: { word: Item }) {
+export function WordItem({ word: initial }: { word: Item }) {
   const [mode, setMode] = useState<"view" | "edit" | "confirm">("view");
-  const [state, action, saving] = useActionState<FormState, FormData>(updateWord.bind(null, word.id), {});
+  const [state, action, saving] = useActionState<FormState, FormData>(updateWord.bind(null, initial.id), {});
   const [deleting, startDelete] = useTransition();
+  const [removed, setRemoved] = useState(false);
+  // หลังแก้ไข แสดงค่าใหม่ทันทีโดยไม่ต้องโหลดรายการใหม่
+  const word = state.saved ? { ...initial, ...state.saved } : initial;
 
   useEffect(() => {
     if (state.ok) setMode("view");
   }, [state.at, state.ok]);
+
+  if (removed) return null;
 
   if (mode === "edit") {
     return (
@@ -71,7 +69,12 @@ export function WordItem({ word }: { word: Item }) {
             <button
               className="btn danger sm"
               disabled={deleting}
-              onClick={() => startDelete(() => deleteWord(word.id))}
+              onClick={() =>
+                startDelete(async () => {
+                  await deleteWord(word.id);
+                  setRemoved(true);
+                })
+              }
             >
               ลบเลย
             </button>

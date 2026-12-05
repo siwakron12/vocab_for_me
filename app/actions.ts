@@ -5,9 +5,15 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { words } from "@/db/schema";
 import { addDays, today } from "@/lib/date";
+import { listWords } from "@/lib/queries";
 import { schedule, type ReviewResult } from "@/lib/srs";
 
-export type FormState = { error?: string; ok?: string; at?: number };
+export type FormState = {
+  error?: string;
+  ok?: string;
+  at?: number;
+  saved?: { word: string; meaning: string };
+};
 
 /* ---------- Vocabulary ---------- */
 
@@ -47,12 +53,18 @@ export async function updateWord(id: string, _: FormState, formData: FormData): 
     .where(eq(words.id, id));
 
   revalidatePath("/", "layout");
-  return { ok: "บันทึกแล้ว", at: Date.now() };
+  return { ok: "บันทึกแล้ว", at: Date.now(), saved: { word: input.word, meaning: input.meaning } };
 }
 
 export async function deleteWord(id: string) {
   await db.delete(words).where(eq(words.id, id));
   revalidatePath("/", "layout");
+}
+
+/** โหลดหน้าถัดไปของรายการคำ (เรียกจาก infinite scroll) */
+export async function loadMoreWords(q: string, cursor: string) {
+  if (typeof q !== "string" || typeof cursor !== "string") throw new Error("Invalid input");
+  return listWords(q.slice(0, 200), cursor);
 }
 
 /* ---------- Review ---------- */
