@@ -1,8 +1,8 @@
 // รัน migration ในโฟลเดอร์ drizzle/ โดยไม่ผ่าน drizzle-kit
 // (drizzle-kit แครชบน Windows บางเวอร์ชันของ Node และไม่แสดง error)
-import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import postgres from "postgres";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import pg from "pg";
 
 for (const file of [".env.local", ".env"]) {
   try {
@@ -27,10 +27,15 @@ try {
 }
 
 console.log(`→ กำลังเชื่อมต่อ ${host}`);
-const client = postgres(url, { prepare: false, max: 1, connect_timeout: 15 });
+const client = new pg.Pool({
+  connectionString: url,
+  max: 1,
+  connectionTimeoutMillis: 15_000,
+  ssl: { rejectUnauthorized: false },
+});
 
 try {
-  await client`select 1`;
+  await client.query("select 1");
   console.log("✓ เชื่อมต่อฐานข้อมูลได้");
   await migrate(drizzle({ client }), { migrationsFolder: "./drizzle" });
   console.log("✓ migrate สำเร็จ ตาราง words พร้อมใช้งาน");
@@ -46,5 +51,5 @@ try {
     console.error("  คำแนะนำ: username ของ pooler ต้องเป็น postgres.<project-id>");
   process.exitCode = 1;
 } finally {
-  await client.end({ timeout: 5 });
+  await client.end();
 }
