@@ -1,6 +1,9 @@
 import { getDueCards, getTodayCards } from "@/lib/queries";
 import { Reviewer } from "./reviewer";
 
+// เผื่อเวลาให้งานสร้างประโยคตัวอย่างเบื้องหลัง (วินาที)
+export const maxDuration = 120;
+
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
   const { mode } = await searchParams;
   const practice = mode === "today";

@@ -1,10 +1,12 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { db } from "@/db";
 import { words } from "@/db/schema";
 import { addDays, today } from "@/lib/date";
+import { fillExamples, fillExamplesSequential, markPending } from "@/lib/examples";
 import { listWords } from "@/lib/queries";
 import { schedule, type ReviewResult } from "@/lib/srs";
 
@@ -12,7 +14,7 @@ export type FormState = {
   error?: string;
   ok?: string;
   at?: number;
-  saved?: { word: string; meaning: string };
+  saved?: { word: string; meaning: string; regenerating: boolean };
 };
 
 /* ---------- Vocabulary ---------- */
@@ -31,13 +33,21 @@ export async function addWord(_: FormState, formData: FormData): Promise<FormSta
   if ("error" in input) return { error: input.error };
 
   const t = today();
-  await db.insert(words).values({
-    word: input.word,
-    meaning: input.meaning,
-    createdOn: t,
-    // คำใหม่เริ่มทบทวนพรุ่งนี้ ตามแนวคิด "เพิ่มวันนี้ ทบทวนวันถัดไป"
-    dueOn: addDays(t, 1),
-  });
+  const [row] = await db
+    .insert(words)
+    .values({
+      word: input.word,
+      meaning: input.meaning,
+      createdOn: t,
+      // คำใหม่เริ่มทบทวนพรุ่งนี้ ตามแนวคิด "เพิ่มวันนี้ ทบทวนวันถัดไป"
+      dueOn: addDays(t, 1),
+      examplesStatus: "pending",
+      examplesUpdatedAt: new Date(),
+    })
+    .returning({ id: words.id });
+
+  // สร้างประโยคตัวอย่างหลังตอบกลับแล้ว ผู้ใช้ไม่ต้องรอ AI
+  if (row) after(() => fillExamples(row.id));
 
   revalidatePath("/", "layout");
   return { ok: `บันทึก “${input.word}” แล้ว`, at: Date.now() };
@@ -47,13 +57,31 @@ export async function updateWord(id: string, _: FormState, formData: FormData): 
   const input = readWord(formData);
   if ("error" in input) return { error: input.error };
 
+  const [prev] = await db
+    .select({ word: words.word, meaning: words.meaning })
+    .from(words)
+    .where(eq(words.id, id))
+    .limit(1);
+  if (!prev) return { error: "ไม่พบคำนี้แล้ว" };
+
+  // แก้คำหรือความหมาย → ตัวอย่างเดิมไม่ตรงแล้ว สร้างใหม่ให้อัตโนมัติ
+  const changed = prev.word !== input.word || prev.meaning !== input.meaning;
   await db
     .update(words)
-    .set({ word: input.word, meaning: input.meaning })
+    .set({
+      word: input.word,
+      meaning: input.meaning,
+      ...(changed ? { examplesStatus: "pending" as const, examplesUpdatedAt: new Date() } : {}),
+    })
     .where(eq(words.id, id));
+  if (changed) after(() => fillExamples(id));
 
   revalidatePath("/", "layout");
-  return { ok: "บันทึกแล้ว", at: Date.now(), saved: { word: input.word, meaning: input.meaning } };
+  return {
+    ok: "บันทึกแล้ว",
+    at: Date.now(),
+    saved: { word: input.word, meaning: input.meaning, regenerating: changed },
+  };
 }
 
 export async function deleteWord(id: string) {
@@ -65,6 +93,45 @@ export async function deleteWord(id: string) {
 export async function loadMoreWords(q: string, cursor: string) {
   if (typeof q !== "string" || typeof cursor !== "string") throw new Error("Invalid input");
   return listWords(q.slice(0, 200), cursor);
+}
+
+/* ---------- Examples ---------- */
+
+/** อ่านสถานะประโยคตัวอย่าง (หน้าเว็บเรียกซ้ำระหว่างรอ AI) */
+export async function getExamples(id: string) {
+  const [row] = await db
+    .select({
+      status: words.examplesStatus,
+      examples: words.examples,
+      updatedAt: words.examplesUpdatedAt,
+    })
+    .from(words)
+    .where(eq(words.id, id))
+    .limit(1);
+  if (!row) return null;
+  return { status: row.status, examples: row.examples ?? [], updatedAt: row.updatedAt?.toISOString() ?? null };
+}
+
+/** สร้างประโยคตัวอย่างใหม่ (ปุ่ม "สร้างใหม่" / "ลองใหม่") */
+export async function regenerateExamples(id: string) {
+  await markPending([id]);
+  after(() => fillExamples(id));
+}
+
+const BACKFILL_BATCH = 20;
+
+/** สร้างตัวอย่างให้คำที่ยังไม่มี ครั้งละไม่เกิน 20 คำ */
+export async function backfillExamples() {
+  const rows = await db
+    .select({ id: words.id })
+    .from(words)
+    .where(inArray(words.examplesStatus, ["none", "failed"]))
+    .limit(BACKFILL_BATCH);
+  const ids = rows.map((r) => r.id);
+  await markPending(ids);
+  if (ids.length > 0) after(() => fillExamplesSequential(ids));
+  revalidatePath("/words");
+  return { queued: ids.length };
 }
 
 /* ---------- Review ---------- */

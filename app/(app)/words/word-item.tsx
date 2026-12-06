@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { deleteWord, updateWord, type FormState } from "@/app/actions";
 import type { WordListItem as Item } from "@/lib/queries";
+import { Examples } from "../examples";
 
 
 const STATUS_LABEL = { new: "ยังไม่ทบทวน", learning: "กำลังจำ", known: "จำได้แล้ว" } as const;
@@ -18,8 +19,19 @@ export function WordItem({ word: initial }: { word: Item }) {
   const [state, action, saving] = useActionState<FormState, FormData>(updateWord.bind(null, initial.id), {});
   const [deleting, startDelete] = useTransition();
   const [removed, setRemoved] = useState(false);
+  const [showEx, setShowEx] = useState(false);
   // หลังแก้ไข แสดงค่าใหม่ทันทีโดยไม่ต้องโหลดรายการใหม่
-  const word = state.saved ? { ...initial, ...state.saved } : initial;
+  // ถ้าแก้คำหรือความหมาย ตัวอย่างจะถูกสร้างใหม่ → แสดงเป็น "กำลังสร้าง"
+  const word: Item = state.saved
+    ? {
+        ...initial,
+        word: state.saved.word,
+        meaning: state.saved.meaning,
+        ...(state.saved.regenerating
+          ? { examplesStatus: "pending" as const, examples: [], examplesUpdatedAt: new Date(state.at ?? 0).toISOString() }
+          : {}),
+      }
+    : initial;
 
   useEffect(() => {
     if (state.ok) setMode("view");
@@ -60,6 +72,16 @@ export function WordItem({ word: initial }: { word: Item }) {
         <span>เพิ่ม {shortDate(word.createdOn)}</span>
         <span>ทบทวนครั้งถัดไป {shortDate(word.dueOn)}</span>
       </div>
+      {showEx && (
+        <Examples
+          key={`${word.word}|${word.meaning}|${state.at ?? 0}`}
+          id={word.id}
+          word={word.word}
+          status={word.examplesStatus}
+          examples={word.examples}
+          updatedAt={word.examplesUpdatedAt}
+        />
+      )}
       <div className="row">
         {mode === "confirm" ? (
           <>
@@ -84,6 +106,9 @@ export function WordItem({ word: initial }: { word: Item }) {
           </>
         ) : (
           <>
+            <button className="btn sm" onClick={() => setShowEx((v) => !v)} aria-expanded={showEx}>
+              {showEx ? "ซ่อนตัวอย่าง" : "ตัวอย่างประโยค"}
+            </button>
             <button className="btn sm" onClick={() => setMode("edit")}>
               แก้ไข
             </button>

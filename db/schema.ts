@@ -1,7 +1,18 @@
-import { date, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { date, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const REVIEW_STATUS = ["new", "learning", "known"] as const;
 export type ReviewStatus = (typeof REVIEW_STATUS)[number];
+
+// สถานะประโยคตัวอย่าง: none = ยังไม่เคยสร้าง, pending = กำลังสร้าง, done = เสร็จ, failed = สร้างไม่สำเร็จ
+export const EXAMPLES_STATUS = ["none", "pending", "done", "failed"] as const;
+export type ExamplesStatus = (typeof EXAMPLES_STATUS)[number];
+
+/** ประโยคตัวอย่าง 1 ประโยค */
+export type Example = {
+  en: string; // ประโยคภาษาอังกฤษ
+  th: string; // คำแปลไทย
+  note: string; // อธิบายสั้น ๆ ว่าคำนี้ใช้ยังไงในประโยค
+};
 
 export const words = pgTable(
   "words",
@@ -23,6 +34,11 @@ export const words = pgTable(
     createdOn: date("created_on", { mode: "string" }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastReviewedAt: timestamp("last_reviewed_at", { withTimezone: true }),
+
+    // ประโยคตัวอย่างจาก AI สร้างครั้งเดียวแล้วเก็บไว้
+    examples: jsonb("examples").$type<Example[]>(),
+    examplesStatus: text("examples_status", { enum: EXAMPLES_STATUS }).notNull().default("none"),
+    examplesUpdatedAt: timestamp("examples_updated_at", { withTimezone: true }),
   },
   (t) => [
     index("words_due_idx").on(t.dueOn),

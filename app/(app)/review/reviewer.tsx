@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recordReview } from "@/app/actions";
+import type { ExamplesData } from "@/lib/queries";
 import type { ReviewResult } from "@/lib/srs";
+import { Examples } from "../examples";
 
-type Card = { id: string; word: string; meaning: string };
+type Card = { id: string; word: string; meaning: string } & ExamplesData;
 
 export function Reviewer({ cards, practice = false }: { cards: Card[]; practice?: boolean }) {
   const total = cards.length;
@@ -123,7 +125,17 @@ export function Reviewer({ cards, practice = false }: { cards: Card[]; practice?
       <div className="card" aria-live="polite">
         <div className="w">{current.word}</div>
         {revealed ? (
-          <div className="m">{current.meaning}</div>
+          <>
+            <div className="m">{current.meaning}</div>
+            <Examples
+              key={current.id}
+              id={current.id}
+              word={current.word}
+              status={current.examplesStatus}
+              examples={current.examples}
+              updatedAt={current.examplesUpdatedAt}
+            />
+          </>
         ) : (
           <div className="hint">ลองนึกความหมายก่อน แล้วค่อยเปิดดู</div>
         )}

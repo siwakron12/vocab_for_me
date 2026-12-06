@@ -19,6 +19,8 @@ app/
     review/         Flashcard: Reveal → Remembered / Forgot + progress
   actions.ts        Server Actions ทั้งหมด (เพิ่ม/แก้/ลบคำ, บันทึกผลทบทวน)
 db/schema.ts        ตาราง words (Drizzle)
+lib/ai.ts           เรียก Groq + system prompt ของประโยคตัวอย่าง
+lib/examples.ts     สร้างและบันทึกประโยคตัวอย่างเบื้องหลัง
 db/index.ts         การเชื่อมต่อ Postgres
 lib/srs.ts          อัลกอริทึม Spaced Repetition
 lib/queries.ts      query สำหรับ dashboard, คิวทบทวน, ค้นหา
@@ -42,6 +44,20 @@ drizzle/            ไฟล์ migration SQL
 คีย์ลัดตอนทบทวน: `Space` = เปิดดู, `1` = จำไม่ได้, `2` = จำได้
 
 ---
+
+## ประโยคตัวอย่างจาก AI
+
+แต่ละคำจะมีประโยคตัวอย่าง 3 ประโยค เป็นสถานการณ์ในชีวิตจริง พร้อมคำแปลไทยและคำอธิบายสั้น ๆ สร้างด้วย Groq (`openai/gpt-oss-120b`)
+
+- **สร้างครั้งเดียวแล้วเก็บไว้** ในคอลัมน์ `examples` เปิดดูกี่ครั้งก็ไม่เรียก AI ซ้ำ
+- **กดบันทึกแล้วไม่ต้องรอ** คำถูก insert ทันที แล้วใช้ `after()` สร้างตัวอย่างหลังตอบกลับไปแล้ว หน้าเว็บจะเช็กซ้ำเองจนได้ผล
+- AI ได้รับทั้งคำศัพท์และ**ความหมายที่คุณเขียนเอง** จึงยกตัวอย่างตรงความหมายที่คุณจด
+- แก้คำหรือความหมาย → สร้างตัวอย่างใหม่อัตโนมัติ
+- ไม่ชอบตัวอย่างที่ได้ → กด "สร้างตัวอย่างใหม่"
+- คำที่เพิ่มก่อนมีฟีเจอร์นี้ → กด "สร้างให้ทั้งหมด" ในหน้าคำศัพท์ (ครั้งละ 20 คำ)
+- ดูได้ที่หน้าทบทวน (หลังกด Reveal) และหน้าคำศัพท์ (ปุ่ม "ตัวอย่างประโยค")
+
+แก้ system prompt ได้ที่ `lib/ai.ts`
 
 ## ติดตั้ง
 
@@ -67,7 +83,7 @@ npm run db:migrate    # นำไปใช้กับฐานข้อมู�
 ### 3. Deploy บน Vercel
 1. Push โค้ดขึ้น GitHub (`.env.local` ถูก ignore ไว้แล้ว)
 2. ใน Vercel: Add New → Project → import repo นี้
-3. ใส่ Environment Variables 2 ตัวตาม `.env.example`: `DATABASE_URL` และ `APP_TIMEZONE`
+3. ใส่ Environment Variables ตาม `.env.example`: `DATABASE_URL`, `APP_TIMEZONE` และ `GROQ_API_KEY`
 4. กด Deploy
 5. Region ของ function ถูกตั้งเป็น **Singapore (sin1)** ไว้แล้วใน `vercel.json` ให้อยู่ใกล้ฐานข้อมูล (ถ้าสร้าง Supabase ไว้ region อื่น ให้แก้ในไฟล์นี้ให้ตรงกัน)
 
