@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState, useTransition } from "react";
 import { deleteWord, updateWord, type FormState } from "@/app/actions";
 import type { WordListItem as Item } from "@/lib/queries";
 import { Examples } from "../examples";
+import { SpeakButtons } from "../speak";
 
 
 const STATUS_LABEL = { new: "ยังไม่ทบทวน", learning: "กำลังจำ", known: "จำได้แล้ว" } as const;
@@ -64,7 +65,9 @@ export function WordItem({ word: initial }: { word: Item }) {
   return (
     <li className="item" style={{ opacity: deleting ? 0.4 : 1 }}>
       <div className="item-head">
-        <span className="w">{word.word}</span>
+        <span className="w">
+          {word.word} <SpeakButtons text={word.word} size="sm" />
+        </span>
         <span className={`badge ${word.status}`}>{STATUS_LABEL[word.status]}</span>
       </div>
       <div className="m">{word.meaning}</div>

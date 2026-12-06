@@ -6,6 +6,7 @@ import { recordReview } from "@/app/actions";
 import type { ExamplesData } from "@/lib/queries";
 import type { ReviewResult } from "@/lib/srs";
 import { Examples } from "../examples";
+import { SpeakButtons, speak } from "../speak";
 
 type Card = { id: string; word: string; meaning: string } & ExamplesData;
 
@@ -51,7 +52,10 @@ export function Reviewer({ cards, practice = false }: { cards: Card[]; practice?
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if ((e.key === " " || e.key === "Enter") && !revealed) {
+      if (e.key === "s" || e.key === "S") {
+        // s = ฟังเสียง, Shift+S = ฟังช้า
+        if (current) speak(current.word, { slow: e.shiftKey });
+      } else if ((e.key === " " || e.key === "Enter") && !revealed) {
         e.preventDefault();
         setRevealed(true);
       } else if (revealed && (e.key === "1" || e.key === "ArrowLeft")) answer("forgot");
@@ -59,7 +63,7 @@ export function Reviewer({ cards, practice = false }: { cards: Card[]; practice?
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [revealed, answer]);
+  }, [revealed, answer, current]);
 
   if (total === 0) {
     return (
@@ -124,6 +128,7 @@ export function Reviewer({ cards, practice = false }: { cards: Card[]; practice?
 
       <div className="card" aria-live="polite">
         <div className="w">{current.word}</div>
+        <SpeakButtons text={current.word} />
         {revealed ? (
           <>
             <div className="m">{current.meaning}</div>
@@ -155,7 +160,7 @@ export function Reviewer({ cards, practice = false }: { cards: Card[]; practice?
           Reveal · เปิดดูความหมาย
         </button>
       )}
-      <p className="kbd">คีย์ลัด: Space = เปิดดู · 1 = จำไม่ได้ · 2 = จำได้</p>
+      <p className="kbd">คีย์ลัด: Space = เปิดดู · 1 = จำไม่ได้ · 2 = จำได้ · S = ฟังเสียง · Shift+S = ฟังช้า</p>
       {saveError && <p className="msg error">บันทึกผลบางคำไม่สำเร็จ</p>}
     </>
   );

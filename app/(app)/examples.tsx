@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getExamples, regenerateExamples } from "@/app/actions";
 import type { Example, ExamplesStatus } from "@/db/schema";
 import { PENDING_STALE_MS } from "@/lib/constants";
+import { SpeakButtons } from "./speak";
 
 type Props = {
   id: string;
@@ -91,7 +92,9 @@ export function Examples({ id, word, status: s0, examples: e0, updatedAt: u0 }: 
       <ol className="ex-list">
         {examples.map((e, i) => (
           <li key={i}>
-            <div className="ex-en">{highlight(e.en, word)}</div>
+            <div className="ex-en">
+              {highlight(e.en, word)} <SpeakButtons text={e.en} size="sm" />
+            </div>
             <div className="ex-th">{e.th}</div>
             {e.note && <div className="ex-note">{e.note}</div>}
           </li>
