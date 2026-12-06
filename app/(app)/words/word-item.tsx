@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState, useTransition } from "react";
 import { deleteWord, updateWord, type FormState } from "@/app/actions";
 import type { WordListItem as Item } from "@/lib/queries";
 import { Examples } from "../examples";
+import { Pronunciation } from "../pronunciation";
 import { SpeakButtons } from "../speak";
 
 
@@ -30,6 +31,13 @@ export function WordItem({ word: initial }: { word: Item }) {
         meaning: state.saved.meaning,
         ...(state.saved.regenerating
           ? { examplesStatus: "pending" as const, examples: [], examplesUpdatedAt: new Date(state.at ?? 0).toISOString() }
+          : {}),
+        ...(state.saved.wordChanged
+          ? {
+              pronunciationStatus: "pending" as const,
+              pronunciation: null,
+              pronunciationUpdatedAt: new Date(state.at ?? 0).toISOString(),
+            }
           : {}),
       }
     : initial;
@@ -70,6 +78,14 @@ export function WordItem({ word: initial }: { word: Item }) {
         </span>
         <span className={`badge ${word.status}`}>{STATUS_LABEL[word.status]}</span>
       </div>
+      <Pronunciation
+        key={`p-${word.word}|${state.at ?? 0}`}
+        id={word.id}
+        status={word.pronunciationStatus}
+        pronunciation={word.pronunciation}
+        updatedAt={word.pronunciationUpdatedAt}
+        showTip={showEx}
+      />
       <div className="m">{word.meaning}</div>
       <div className="meta">
         <span>เพิ่ม {shortDate(word.createdOn)}</span>

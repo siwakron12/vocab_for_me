@@ -1,12 +1,12 @@
 "use server";
 
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { db } from "@/db";
 import { words } from "@/db/schema";
 import { addDays, today } from "@/lib/date";
-import { fillExamples, fillExamplesSequential, markPending } from "@/lib/examples";
+import { fillExamples, fillPronunciation, markPending, markPronunciationPending, queueMissing, runQueue } from "@/lib/examples";
 import { listWords } from "@/lib/queries";
 import { schedule, type ReviewResult } from "@/lib/srs";
 
@@ -14,7 +14,7 @@ export type FormState = {
   error?: string;
   ok?: string;
   at?: number;
-  saved?: { word: string; meaning: string; regenerating: boolean };
+  saved?: { word: string; meaning: string; regenerating: boolean; wordChanged: boolean };
 };
 
 /* ---------- Vocabulary ---------- */
@@ -43,11 +43,13 @@ export async function addWord(_: FormState, formData: FormData): Promise<FormSta
       dueOn: addDays(t, 1),
       examplesStatus: "pending",
       examplesUpdatedAt: new Date(),
+      pronunciationStatus: "pending",
+      pronunciationUpdatedAt: new Date(),
     })
     .returning({ id: words.id });
 
-  // สร้างประโยคตัวอย่างหลังตอบกลับแล้ว ผู้ใช้ไม่ต้องรอ AI
-  if (row) after(() => fillExamples(row.id));
+  // สร้างประโยคตัวอย่างและคำอ่านหลังตอบกลับแล้ว ผู้ใช้ไม่ต้องรอ AI
+  if (row) after(() => Promise.all([fillExamples(row.id), fillPronunciation(row.id)]));
 
   revalidatePath("/", "layout");
   return { ok: `บันทึก “${input.word}” แล้ว`, at: Date.now() };
@@ -66,21 +68,25 @@ export async function updateWord(id: string, _: FormState, formData: FormData): 
 
   // แก้คำหรือความหมาย → ตัวอย่างเดิมไม่ตรงแล้ว สร้างใหม่ให้อัตโนมัติ
   const changed = prev.word !== input.word || prev.meaning !== input.meaning;
+  // คำอ่านขึ้นกับตัวคำอย่างเดียว แก้แค่ความหมายไม่ต้องสร้างคำอ่านใหม่
+  const wordChanged = prev.word !== input.word;
   await db
     .update(words)
     .set({
       word: input.word,
       meaning: input.meaning,
       ...(changed ? { examplesStatus: "pending" as const, examplesUpdatedAt: new Date() } : {}),
+      ...(wordChanged ? { pronunciationStatus: "pending" as const, pronunciationUpdatedAt: new Date() } : {}),
     })
     .where(eq(words.id, id));
-  if (changed) after(() => fillExamples(id));
+  if (changed || wordChanged)
+    after(() => Promise.all([changed ? fillExamples(id) : null, wordChanged ? fillPronunciation(id) : null]));
 
   revalidatePath("/", "layout");
   return {
     ok: "บันทึกแล้ว",
     at: Date.now(),
-    saved: { word: input.word, meaning: input.meaning, regenerating: changed },
+    saved: { word: input.word, meaning: input.meaning, regenerating: changed, wordChanged },
   };
 }
 
@@ -118,20 +124,35 @@ export async function regenerateExamples(id: string) {
   after(() => fillExamples(id));
 }
 
+/** อ่านสถานะคำอ่านภาษาไทย (หน้าเว็บเรียกซ้ำระหว่างรอ AI) */
+export async function getPronunciation(id: string) {
+  const [row] = await db
+    .select({
+      status: words.pronunciationStatus,
+      pronunciation: words.pronunciation,
+      updatedAt: words.pronunciationUpdatedAt,
+    })
+    .from(words)
+    .where(eq(words.id, id))
+    .limit(1);
+  if (!row) return null;
+  return { status: row.status, pronunciation: row.pronunciation, updatedAt: row.updatedAt?.toISOString() ?? null };
+}
+
+/** สร้างคำอ่านภาษาไทย (ปุ่ม "สร้างคำอ่านไทย" / "สร้างใหม่") */
+export async function regeneratePronunciation(id: string) {
+  await markPronunciationPending([id]);
+  after(() => fillPronunciation(id));
+}
+
 const BACKFILL_BATCH = 20;
 
-/** สร้างตัวอย่างให้คำที่ยังไม่มี ครั้งละไม่เกิน 20 คำ */
+/** สร้างประโยคตัวอย่างและคำอ่านให้คำที่ยังไม่มี ครั้งละไม่เกิน 20 คำ */
 export async function backfillExamples() {
-  const rows = await db
-    .select({ id: words.id })
-    .from(words)
-    .where(inArray(words.examplesStatus, ["none", "failed"]))
-    .limit(BACKFILL_BATCH);
-  const ids = rows.map((r) => r.id);
-  await markPending(ids);
-  if (ids.length > 0) after(() => fillExamplesSequential(ids));
+  const jobs = await queueMissing(BACKFILL_BATCH);
+  if (jobs.length > 0) after(() => runQueue(jobs));
   revalidatePath("/words");
-  return { queued: ids.length };
+  return { queued: jobs.length };
 }
 
 /* ---------- Review ---------- */

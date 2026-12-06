@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { backfillExamples } from "@/app/actions";
 
-/** สร้างประโยคตัวอย่างให้คำที่ยังไม่มี (เช่น คำที่เพิ่มก่อนมีฟีเจอร์นี้) */
+/** สร้างประโยคตัวอย่างและคำอ่านให้คำที่ยังไม่มี (เช่น คำที่เพิ่มก่อนมีฟีเจอร์นี้) */
 export function BackfillButton({ missing }: { missing: number }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -12,7 +12,7 @@ export function BackfillButton({ missing }: { missing: number }) {
 
   return (
     <div className="backfill">
-      <span className="muted">{missing} คำยังไม่มีประโยคตัวอย่าง</span>
+      <span className="muted">{missing} คำยังไม่มีประโยคตัวอย่างหรือคำอ่าน</span>
       <button
         className="btn sm"
         disabled={pending}

@@ -6,6 +6,7 @@ import { recordReview } from "@/app/actions";
 import type { ExamplesData } from "@/lib/queries";
 import type { ReviewResult } from "@/lib/srs";
 import { Examples } from "../examples";
+import { Pronunciation } from "../pronunciation";
 import { SpeakButtons, speak } from "../speak";
 
 type Card = { id: string; word: string; meaning: string } & ExamplesData;
@@ -128,6 +129,14 @@ export function Reviewer({ cards, practice = false }: { cards: Card[]; practice?
 
       <div className="card" aria-live="polite">
         <div className="w">{current.word}</div>
+        <Pronunciation
+          key={`p-${current.id}`}
+          id={current.id}
+          status={current.pronunciationStatus}
+          pronunciation={current.pronunciation}
+          updatedAt={current.pronunciationUpdatedAt}
+          showTip={revealed}
+        />
         <SpeakButtons text={current.word} />
         {revealed ? (
           <>

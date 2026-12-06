@@ -1,4 +1,4 @@
-import type { Example } from "@/db/schema";
+import type { Example, Pronunciation } from "@/db/schema";
 
 // เรียก Groq (API แบบเดียวกับ OpenAI) เพื่อสร้างประโยคตัวอย่าง
 // ใช้ Structured Outputs แบบ strict ให้ได้ JSON ตามรูปแบบที่กำหนดเสมอ
@@ -47,7 +47,8 @@ const SCHEMA = {
 
 export class AiError extends Error {}
 
-export async function generateExamples(word: string, meaning: string): Promise<Example[]> {
+/** เรียก Groq แบบ Structured Outputs แล้วคืนข้อความ JSON */
+async function callGroq(system: string, user: unknown, name: string, schema: object): Promise<string> {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new AiError("ไม่พบ GROQ_API_KEY");
 
@@ -57,17 +58,14 @@ export async function generateExamples(word: string, meaning: string): Promise<E
     signal: AbortSignal.timeout(30_000),
     body: JSON.stringify({
       model: MODEL,
-      temperature: 0.7,
+      temperature: 0.5,
       reasoning_effort: "low",
       include_reasoning: false,
       messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: JSON.stringify({ word, meaning }) },
+        { role: "system", content: system },
+        { role: "user", content: JSON.stringify(user) },
       ],
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: "vocab_examples", strict: true, schema: SCHEMA },
-      },
+      response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
     }),
   });
 
@@ -79,7 +77,11 @@ export async function generateExamples(word: string, meaning: string): Promise<E
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const content = data.choices?.[0]?.message?.content;
   if (!content) throw new AiError("Groq ไม่ส่งข้อความกลับมา");
+  return content;
+}
 
+export async function generateExamples(word: string, meaning: string): Promise<Example[]> {
+  const content = await callGroq(SYSTEM_PROMPT, { word, meaning }, "vocab_examples", SCHEMA);
   return parseExamples(content);
 }
 
@@ -102,4 +104,84 @@ export function parseExamples(content: string): Example[] {
 
   if (examples.length === 0) throw new AiError("ไม่มีประโยคตัวอย่างที่ใช้ได้");
   return examples;
+}
+
+/* ---------- คำอ่านภาษาไทย ---------- */
+
+const PRONUNCIATION_PROMPT = `คุณคือครูสอนการออกเสียงภาษาอังกฤษให้คนไทย หน้าที่ของคุณคือเขียนคำอ่านภาษาไทยของคำหรือวลีภาษาอังกฤษ ให้คนไทยอ่านแล้วออกเสียงได้ใกล้เคียงเจ้าของภาษามากที่สุด
+
+ผู้เรียนจะส่ง word มา (คำเดียวหรือวลี) ให้ตอบดังนี้:
+
+1. parts: แยกตามคำภาษาอังกฤษแต่ละคำใน word ตามลำดับ
+   - en: คำภาษาอังกฤษคำนั้น
+   - syllables: แบ่งพยางค์ตาม "เสียงที่ออกจริง" ไม่ใช่ตามตัวสะกด เช่น comfortable ออกเสียง 3 พยางค์ ไม่ใช่ 4
+   - th: เขียนพยางค์นั้นด้วยอักษรไทยให้ใกล้เสียงจริงแบบสำเนียงอเมริกัน
+   - เสียงท้ายที่คนไทยมักไม่ออก ให้เขียนไว้ด้วยการันต์ เช่น ไนซ์ (nice), ไฟฟ์ (five), เวิร์คท์ (worked)
+   - เสียงที่ไม่ได้เน้นและออกเสียงเบา (schwa) ให้เขียนเป็น เออะ/เตอะ/เบิ้ล ฯลฯ ไม่ใช่ตามตัวสะกด
+   - stressed: true เฉพาะพยางค์ที่เน้นเสียงหลักของคำนั้น (คำละ 1 พยางค์ คำพยางค์เดียวก็ true) ยกเว้นคำเล็กในวลีที่ปกติไม่เน้น เช่น a, the, to, of, at ให้เป็น false ทุกพยางค์
+2. ipa: IPA สำเนียงอเมริกัน มีเครื่องหมาย ˈ หน้าพยางค์ที่เน้น ครอบด้วย / /
+3. tip: ทริคภาษาไทย 1 ประโยคสั้น ๆ ชี้จุดที่คนไทยมักออกเสียงคำนี้ผิด เช่น ลืมเสียงท้าย, th, v กับ w, r กับ l, z, sh กับ ch, ตัวอักษรที่ไม่ออกเสียง, เน้นผิดพยางค์, ออกเสียงเกินพยางค์ ถ้าไม่มีจุดพิเศษให้บอกว่าเน้นพยางค์ไหน
+4. ห้ามใช้ markdown
+
+ตัวอย่าง:
+- comfortable → syllables: คัมฟ์ (stressed), เตอ, เบิ้ล; ipa: /ˈkʌmf.tɚ.bəl/; tip: ออกเสียงแค่ 3 พยางค์ ไม่ใช่ คอม-ฟอร์-เท-เบิ้ล
+- figure out → figure: ฟิก (stressed), เกอร์; out: เอาท์ (stressed); ipa: /ˈfɪɡ.jɚ ˈaʊt/; tip: พูดติดกันเป็น ฟิก-เกอ-เรา-ท์ และอย่าลืมเสียง t ท้ายคำ out`;
+
+const PRONUNCIATION_SCHEMA = {
+  type: "object",
+  properties: {
+    parts: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          en: { type: "string" },
+          syllables: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { th: { type: "string" }, stressed: { type: "boolean" } },
+              required: ["th", "stressed"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["en", "syllables"],
+        additionalProperties: false,
+      },
+    },
+    ipa: { type: "string" },
+    tip: { type: "string" },
+  },
+  required: ["parts", "ipa", "tip"],
+  additionalProperties: false,
+} as const;
+
+export async function generatePronunciation(word: string): Promise<Pronunciation> {
+  const content = await callGroq(PRONUNCIATION_PROMPT, { word }, "thai_pronunciation", PRONUNCIATION_SCHEMA);
+  return parsePronunciation(content);
+}
+
+export function parsePronunciation(content: string): Pronunciation {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    throw new AiError("ผลลัพธ์ไม่ใช่ JSON");
+  }
+  const p = parsed as { parts?: unknown; ipa?: unknown; tip?: unknown };
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const parts = (Array.isArray(p.parts) ? p.parts : [])
+    .slice(0, 12)
+    .map((x) => ({
+      en: str(x?.en, 60),
+      syllables: (Array.isArray(x?.syllables) ? x.syllables : [])
+        .slice(0, 12)
+        .map((y: { th?: unknown; stressed?: unknown }) => ({ th: str(y?.th, 30), stressed: y?.stressed === true }))
+        .filter((y: { th: string }) => y.th),
+    }))
+    .filter((x) => x.syllables.length > 0);
+
+  if (parts.length === 0) throw new AiError("ไม่มีคำอ่านที่ใช้ได้");
+  return { parts, ipa: str(p.ipa, 120), tip: str(p.tip, 300) };
 }

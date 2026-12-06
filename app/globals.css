@@ -101,6 +101,23 @@ input:focus, textarea:focus, button:focus-visible { outline: 3px solid var(--acc
 .accent button { border: 0; background: none; color: var(--mute); font: inherit; font-size: 13px; padding: 8px 10px; cursor: pointer; min-height: 36px; }
 .accent button[aria-pressed="true"] { background: var(--soft); color: var(--ink); font-weight: 600; }
 
+/* Thai pronunciation */
+.pron { margin-top: 4px; font-size: 15px; }
+.pron-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.card .pron { margin-top: 8px; text-align: center; }
+.card .pron-line { justify-content: center; }
+.pron-th { font-size: 17px; color: var(--ink); }
+.card .pron-th { font-size: 20px; }
+.pron-th span { color: inherit; }
+.pron-th strong { color: var(--accent); font-weight: 700; }
+.pron-th .pron-sep { color: var(--line); margin: 0 1px; }
+.pron-ipa { font-size: 14px; color: var(--mute); font-family: "Segoe UI", "Lucida Grande", "DejaVu Sans", sans-serif; }
+.pron-tip { margin-top: 4px; font-size: 14px; color: var(--mute); }
+.pron .linkbtn { padding-top: 2px; font-size: 13px; }
+.pron-wait { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 14px; }
+.card .pron-wait { justify-content: center; }
+.pron-wait .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+
 /* Example sentences */
 .ex { margin-top: 12px; width: 100%; text-align: left; }
 .card .ex { margin-top: 20px; padding-top: 16px; border-top: 1px dashed var(--line); }

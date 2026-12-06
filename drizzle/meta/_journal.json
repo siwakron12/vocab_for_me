@@ -15,6 +15,13 @@
       "when": 1796550641584,
       "tag": "0001_examples",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796554232317,
+      "tag": "0002_pronunciation",
+      "breakpoints": true
     }
   ]
 }

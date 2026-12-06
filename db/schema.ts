@@ -7,6 +7,13 @@ export type ReviewStatus = (typeof REVIEW_STATUS)[number];
 export const EXAMPLES_STATUS = ["none", "pending", "done", "failed"] as const;
 export type ExamplesStatus = (typeof EXAMPLES_STATUS)[number];
 
+/** คำอ่านภาษาไทย แบ่งตามคำและพยางค์ พร้อมบอกพยางค์ที่เน้นเสียง */
+export type Pronunciation = {
+  parts: { en: string; syllables: { th: string; stressed: boolean }[] }[];
+  ipa: string; // IPA สำเนียงอเมริกัน
+  tip: string; // จุดที่คนไทยมักออกเสียงผิด
+};
+
 /** ประโยคตัวอย่าง 1 ประโยค */
 export type Example = {
   en: string; // ประโยคภาษาอังกฤษ
@@ -39,6 +46,11 @@ export const words = pgTable(
     examples: jsonb("examples").$type<Example[]>(),
     examplesStatus: text("examples_status", { enum: EXAMPLES_STATUS }).notNull().default("none"),
     examplesUpdatedAt: timestamp("examples_updated_at", { withTimezone: true }),
+
+    // คำอ่านภาษาไทยจาก AI สร้างครั้งเดียวแล้วเก็บไว้ (ใช้สถานะชุดเดียวกับประโยคตัวอย่าง)
+    pronunciation: jsonb("pronunciation").$type<Pronunciation>(),
+    pronunciationStatus: text("pronunciation_status", { enum: EXAMPLES_STATUS }).notNull().default("none"),
+    pronunciationUpdatedAt: timestamp("pronunciation_updated_at", { withTimezone: true }),
   },
   (t) => [
     index("words_due_idx").on(t.dueOn),

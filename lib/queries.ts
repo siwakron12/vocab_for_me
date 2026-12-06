@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { words, type Example, type ExamplesStatus } from "@/db/schema";
+import { words, type Example, type ExamplesStatus, type Pronunciation } from "@/db/schema";
 import { today } from "./date";
 
 /** ข้อมูลประโยคตัวอย่างที่ส่งไปหน้าเว็บ */
@@ -8,19 +8,28 @@ export type ExamplesData = {
   examplesStatus: ExamplesStatus;
   examples: Example[];
   examplesUpdatedAt: string | null;
+  pronunciationStatus: ExamplesStatus;
+  pronunciation: Pronunciation | null;
+  pronunciationUpdatedAt: string | null;
 };
 
 const exampleFields = {
   examplesStatus: words.examplesStatus,
   examples: words.examples,
   examplesUpdatedAt: words.examplesUpdatedAt,
+  pronunciationStatus: words.pronunciationStatus,
+  pronunciation: words.pronunciation,
+  pronunciationUpdatedAt: words.pronunciationUpdatedAt,
 };
 
-function toExamplesData<T extends { examples: Example[] | null; examplesUpdatedAt: Date | null }>(row: T) {
+function toExamplesData<
+  T extends { examples: Example[] | null; examplesUpdatedAt: Date | null; pronunciationUpdatedAt: Date | null },
+>(row: T) {
   return {
     ...row,
     examples: row.examples ?? [],
     examplesUpdatedAt: row.examplesUpdatedAt?.toISOString() ?? null,
+    pronunciationUpdatedAt: row.pronunciationUpdatedAt?.toISOString() ?? null,
   };
 }
 
@@ -135,11 +144,16 @@ export async function getTodayCards() {
   return rows.map(toExamplesData);
 }
 
-/** จำนวนคำที่ยังไม่มีประโยคตัวอย่าง (ยังไม่เคยสร้าง หรือสร้างไม่สำเร็จ) */
+/** จำนวนคำที่ยังไม่มีประโยคตัวอย่างหรือคำอ่าน (ยังไม่เคยสร้าง หรือสร้างไม่สำเร็จ) */
 export async function countMissingExamples() {
   const [row] = await db
     .select({ n: count() })
     .from(words)
-    .where(inArray(words.examplesStatus, ["none", "failed"]));
+    .where(
+      or(
+        inArray(words.examplesStatus, ["none", "failed"]),
+        inArray(words.pronunciationStatus, ["none", "failed"]),
+      ),
+    );
   return row?.n ?? 0;
 }
